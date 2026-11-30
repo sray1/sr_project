@@ -115,6 +115,7 @@ The import re-grades the contest from already-recorded actuals (no network); `pr
 
 - `--save [--contest-id N]` — pre-game snapshot: per-source player projections + each source's optimal lineup into `nfl_accuracy.db` (idempotent per contest). Kickers are modeled by default (`--no-kicker-model` opts out); the deep-WR and non-starter-kicker pool filters run per source (fallback keeps its ghosts); `--calibrate` also snapshots calibrated projections + lineups as `{source}+cal`
 - `--score [--contest-id N | --date YYYY-MM-DD]` — fetch actual results via ESPN's hidden JSON API (`game_results.py`), fill actual DK points per player and lineup (showdown captains at 1.5x), print per-source accuracy. Games not yet final are skipped, never fabricated
+- `--record-winner --contest-id N --winning-score X [--winning-entry NAME]` — store a completed contest's top score. DK's public APIs expose contest metadata only (standings require login), so the number is a one-paste input from the DK contest results page; once recorded, `--summary` prints a "VS THE CONTEST WINNER" table (our best graded lineup vs what actually won, per contest)
 - `--rescore [--contest-id N]` — re-grade saved lineups from already-recorded actuals (no network), e.g. after an expert lineup was imported into a graded contest
 - `--history` / `--summary` — saved contests, cumulative per-source accuracy (lineup-level MAE, player-level MAE + bias; expert lineups with the 0.0 sentinel in a separate actual-only table)
 
@@ -183,13 +184,13 @@ nfl_dfs_optimizer/
 ├── comparison.py            # --compare: one optimal lineup per source, overlap report
 ├── expert_lineups.py        # Stokastic cheat-sheet parser + expert lineup validation/build helpers
 ├── expert_import.py         # Import + validate hand-transcribed expert lineups (SI, Sporting News, ...)
-├── prediction_tracker.py    # Pre-game snapshot --save, post-game --score/--rescore/--history/--summary
+├── prediction_tracker.py    # Snapshot --save, --score, --record-winner, --rescore/--history/--summary
 ├── accuracy_db.py           # SQLite layer for accuracy tracking (nfl_accuracy.db)
 ├── game_results.py          # ESPN hidden API: actual NFL box scores → actual DK points
 ├── hindsight_showdown.py    # Hindsight-optimal showdown benchmark (recorded actuals → exact MILP)
 ├── hindsight_classic.py     # Hindsight-optimal classic benchmark (recorded actuals → exact optimizer)
 ├── sample_projections.csv  # Example manual projection CSV
-└── tests/                   # 383 tests incl. MILP-vs-brute-force cross-check
+└── tests/                   # 393 tests incl. MILP-vs-brute-force cross-check
 ```
 
 ## Notes

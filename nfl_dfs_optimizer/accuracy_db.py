@@ -98,6 +98,15 @@ def init_db():
     """)
 
     cursor.execute("""
+        CREATE TABLE IF NOT EXISTS contest_results (
+            contest_id INTEGER PRIMARY KEY,
+            winning_score REAL NOT NULL,
+            winning_entry TEXT,
+            recorded_at TEXT NOT NULL
+        )
+    """)
+
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS hindsight_optimals (
             contest_id INTEGER PRIMARY KEY,
             mode TEXT NOT NULL,
@@ -245,6 +254,42 @@ def save_lineup_prediction(contest_id, source, mode, lineup, lineup_rank=1):
           lineup['total_salary']))
     conn.commit()
     conn.close()
+
+
+def save_contest_result(contest_id, winning_score, winning_entry=None):
+    """Record a completed contest's top score (upsert per contest).
+
+    DK's public APIs expose contest metadata only — standings require
+    an authenticated session — so the winning score is a one-paste
+    manual input from the DK contest results page
+    (prediction_tracker --record-winner). Once stored, --summary can
+    measure our best lineup against what actually won.
+    """
+    if not winning_score or winning_score <= 0:
+        raise ValueError(f"winning_score must be positive, got {winning_score}")
+    conn = get_connection()
+    conn.execute("""
+        INSERT INTO contest_results (contest_id, winning_score,
+                                     winning_entry, recorded_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(contest_id) DO UPDATE SET
+            winning_score = excluded.winning_score,
+            winning_entry = excluded.winning_entry,
+            recorded_at = excluded.recorded_at
+    """, (contest_id, winning_score, winning_entry,
+          datetime.now(timezone.utc).isoformat()))
+    conn.commit()
+    conn.close()
+
+
+def get_contest_result(contest_id):
+    """The recorded winning score for a contest, or None."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM contest_results WHERE contest_id = ?",
+        (contest_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
 
 
 def save_hindsight_lineup(contest_id, mode, lineup, total_actual):
@@ -453,6 +498,16 @@ def display_accuracy_summary():
         WHERE actual_fppg IS NOT NULL AND matched = 1
         GROUP BY source ORDER BY source
     """).fetchall()
+
+    winner_rows = conn.execute("""
+        SELECT r.contest_id, c.name, r.winning_score, r.winning_entry,
+               (SELECT MAX(l.total_actual) FROM lineup_predictions l
+                WHERE l.contest_id = r.contest_id
+                  AND l.total_actual IS NOT NULL) AS our_best
+        FROM contest_results r
+        JOIN contests c ON c.contest_id = r.contest_id
+        ORDER BY r.contest_id
+    """).fetchall()
     conn.close()
 
     if not lineup_rows and not player_rows and not expert_rows:
@@ -485,3 +540,12 @@ def display_accuracy_summary():
             print(f"  {r['source']:<22} {r['n']:>5} {r['player_mae']:>7.2f} "
                   f"{r['bias']:>+7.2f}")
         print("  (bias = avg(projected - actual): positive = overconfident)")
+
+    if winner_rows:
+        print("\nVS THE CONTEST WINNER (recorded with --record-winner):")
+        print(f"  {'contest':>10} {'our best':>9} {'winner':>9} {'gap':>7}")
+        for r in winner_rows:
+            our = r['our_best'] if r['our_best'] is not None else float('nan')
+            gap = our - r['winning_score'] if r['our_best'] is not None else float('nan')
+            print(f"  {r['contest_id']:>10} {our:>9.2f} "
+                  f"{r['winning_score']:>9.2f} {gap:>+7.2f}  {r['name'][:40]}")

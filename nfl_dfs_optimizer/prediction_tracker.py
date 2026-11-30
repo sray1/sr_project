@@ -346,6 +346,18 @@ def parse_args():
                         help="List saved contests + scoring status")
     parser.add_argument('--summary', action='store_true',
                         help="Cumulative per-source accuracy")
+    parser.add_argument('--record-winner', action='store_true',
+                        help="Record a completed contest's top score for "
+                             "later comparison (requires --contest-id and "
+                             "--winning-score; DK's public APIs expose "
+                             "metadata only, so the number is a one-paste "
+                             "input from the DK contest results page)")
+    parser.add_argument('--winning-score', type=float, default=None,
+                        help="The contest winner's DK point total "
+                             "(used with --record-winner)")
+    parser.add_argument('--winning-entry', default=None,
+                        help="Optional: the winning entry's username "
+                             "(used with --record-winner)")
     # Contest selection (used by --save, mirroring analyzer.py)
     parser.add_argument('--mode', choices=['auto', 'showdown', 'classic'],
                         default='auto', help="Contest mode (default: auto)")
@@ -416,23 +428,50 @@ def parse_args():
     return parser.parse_args()
 
 
+def record_winner(args):
+    """Store a completed contest's top score (one-paste from DK's
+    authenticated results page — public APIs carry metadata only)."""
+    if not args.contest_id:
+        print("--record-winner needs --contest-id")
+        return
+    if not args.winning_score or args.winning_score <= 0:
+        print("--record-winner needs --winning-score (the contest "
+              "winner's DK point total)")
+        return
+    conn = db.get_connection()
+    contest = conn.execute("SELECT name, mode FROM contests WHERE "
+                           "contest_id = ?", (args.contest_id,)).fetchone()
+    conn.close()
+    if not contest:
+        print(f"Contest {args.contest_id} is not in the DB yet — run "
+              f"--save first")
+        return
+    db.save_contest_result(args.contest_id, args.winning_score,
+                           winning_entry=args.winning_entry)
+    print(f"Recorded winner for {args.contest_id} "
+          f"({contest['name']}): {args.winning_score:.2f} DK points"
+          + (f" ({args.winning_entry})" if args.winning_entry else ""))
+
+
 def main():
     args = parse_args()
 
     actions = [a for a, flag in
                [('save', args.save), ('score', args.score),
+                ('record-winner', args.record_winner),
                 ('rescore', args.rescore), ('history', args.history),
                 ('summary', args.summary)]
                if flag]
     if not actions:
-        print("Pick an action: --save, --score, --rescore, --history, "
-              "or --summary")
+        print("Pick an action: --save, --score, --record-winner, "
+              "--rescore, --history, or --summary")
         return
 
     def _run():
         for action in actions:
             {'save': lambda: save_snapshot(args),
              'score': lambda: score_contests(args),
+             'record-winner': lambda: record_winner(args),
              'rescore': lambda: rescore_contests(args),
              'history': db.display_history,
              'summary': db.display_accuracy_summary}[action]()
