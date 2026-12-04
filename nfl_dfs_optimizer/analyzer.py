@@ -209,6 +209,14 @@ def run_analysis(args, contest=None, mode=None, draftables=None):
             from calibration import apply_thin_board_discount
             apply_thin_board_discount(pool)
 
+        # Game-total discount: scale projections by the slate's scoring
+        # environment (fitted: r = 0.370 + 0.0124 * total on real boards;
+        # --game-total comes from the week's expert articles — no public
+        # odds API). No-op when the total isn't given.
+        if args.game_total:
+            from calibration import apply_game_total_discount
+            apply_game_total_discount(pool, args.game_total)
+
         # Q/D captain guard: Questionable/Doubtful players stay in the
         # pool but never captain — the 1.5x multiplies a scratch to a
         # literal zero (GB@LAR week 12: a Q-tagged Jacobs captained a
@@ -337,6 +345,14 @@ def parse_args():
                              "builds (default: retro-graded rank "
                              "corrections mark the recommended build — "
                              "see flagship.py)")
+    parser.add_argument('--game-total', type=float, default=None,
+                        help="The slate game's over/under (showdown): "
+                             "scales projections by the fitted "
+                             "scoring-environment relationship "
+                             "(r = 0.370 + 0.0124 * total, r=1 at ~51). "
+                             "No public odds API exists, so take the "
+                             "number from the week's expert articles. "
+                             "Default: no adjustment")
     parser.add_argument('--no-thin-board', action='store_true',
                         help="Opt out of the thin-board discount (default: "
                              "when the projection board matches < 55%% of the "

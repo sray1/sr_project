@@ -43,6 +43,7 @@ def build_lineups_per_source(draftables, source_projections, mode,
                              drop_min_salary_punts=True,
                              drop_backup_rbs=False,
                              thin_board_discount=True,
+                             game_total=None,
                              showdown_banned_captains=None,
                              shrink_corrections=None):
     """Build the top lineup for each source with the same exact optimizer.
@@ -74,6 +75,10 @@ def build_lineups_per_source(draftables, source_projections, mode,
                               board matched < 55% of the pool (showdown
                               only; the fallback 'source' is exempt — it
                               IS the curve and stays the raw yardstick)
+        game_total: The slate game's over/under (--game-total): scales
+                              showdown projections by the fitted
+                              scoring-environment multiplier; the
+                              fallback 'source' is exempt (raw yardstick)
         showdown_banned_captains: (name, team) tuples barred from the
                               captain slot — the Q/D captain guard from
                               analyzer --no-captain-guard, mapped to each
@@ -111,14 +116,18 @@ def build_lineups_per_source(draftables, source_projections, mode,
                 from calibration import apply_pool_shrinkage
                 apply_pool_shrinkage(pool, shrink_corrections)
             if mode == 'showdown':
-                # Thin-board discount: real sources only — the fallback
-                # 'source' IS the curve (its pool would be 100% fallback),
-                # and it stays the uncorrected yardstick
-                if thin_board_discount and source != 'fallback':
-                    from calibration import apply_thin_board_discount
-                    apply_thin_board_discount(
-                        pool, verbose=not discount_note_printed)
-                    discount_note_printed = True
+                # Thin-board discount + game-total scaling: real sources
+                # only — the fallback 'source' IS the curve and stays the
+                # raw yardstick for both adjustments
+                if source != 'fallback':
+                    if thin_board_discount:
+                        from calibration import apply_thin_board_discount
+                        apply_thin_board_discount(
+                            pool, verbose=not discount_note_printed)
+                        discount_note_printed = True
+                    if game_total is not None:
+                        from calibration import apply_game_total_discount
+                        apply_game_total_discount(pool, game_total)
                 banned = [p['player_id'] for p in pool
                           if (p['name'], p.get('team'))
                           in (showdown_banned_captains or [])]
@@ -320,6 +329,7 @@ def run_comparison(args, contest, mode, draftables):
         drop_min_salary_punts=not getattr(args, 'keep_punts', False),
         drop_backup_rbs=not getattr(args, 'keep_backup_rbs', False),
         thin_board_discount=not getattr(args, 'no_thin_board', False),
+        game_total=getattr(args, 'game_total', None),
         showdown_banned_captains=banned_captains,
         shrink_corrections=shrink_corrections,
         exclude=exclude)

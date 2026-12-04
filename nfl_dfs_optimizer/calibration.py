@@ -319,3 +319,68 @@ def apply_thin_board_discount(pool, max_rate=THIN_BOARD_MAX_RATE,
               f"salary-curve projections scaled x{discount:.2f} "
               f"(thin-board curve rows deliver ~half their curve value)")
     return rate, discounted
+
+
+# --- Game-total discount (showdown) ---------------------------------------
+#
+# Fantasy scoring scales with the game's scoring environment, and the
+# raw projections implicitly assume a high one: fitting
+# actual/projected (raw DFF chalk build, rebuilt from saved rows) on
+# the 26 real-board graded showdowns against each game's ACTUAL total
+# gives
+#
+#     r = 0.370 + 0.0124 * total        (r = 1 at total ~ 51)
+#
+# so a 42-total slate over-projects ~11% and a 29-total grinder ~27%.
+# Individually noisy (r spans 0.5-1.5 at any total), but the slope is
+# strong and the two recent low-total grinders (KC@LAR 27 -> +50
+# over-projection, DEN@PIT 32) are exactly the tail it corrects.
+#
+# The total comes from --game-total (read from the expert articles
+# each week — no public odds API on ESPN's free endpoints), applied
+# uniformly to the single-game showdown pool: a calibration-honesty
+# feature (displayed totals and MAE), not an argmax-changer, and it
+# compounds with the thin-board discount, which targets a distinct
+# bias. The fallback 'source' is exempt (raw curve yardstick).
+
+GAME_TOTAL_INTERCEPT = 0.370
+GAME_TOTAL_SLOPE = 0.0124
+GAME_TOTAL_MIN = 0.60   # clamp: never scale below 0.60x (extreme grinders)
+GAME_TOTAL_MAX = 1.15   # clamp: never scale above 1.15x (extreme shootouts)
+
+
+def game_total_multiplier(total, intercept=GAME_TOTAL_INTERCEPT,
+                          slope=GAME_TOTAL_SLOPE):
+    """The multiplier implied by a game's (implied or actual) total.
+
+    Fitted on the 26 real-board graded showdowns; r = 1 at total ~ 51,
+    clamped to [GAME_TOTAL_MIN, GAME_TOTAL_MAX].
+    """
+    return max(GAME_TOTAL_MIN, min(GAME_TOTAL_MAX,
+                                   intercept + slope * total))
+
+
+def apply_game_total_discount(pool, game_total, verbose=True):
+    """Scale the pool's projections by the game's scoring environment.
+
+    Args:
+        pool: Player dicts (mutated: 'projection' scaled)
+        game_total: The game's over/under (pre-game) — from --game-total;
+                    None is a no-op (the feature only runs when the
+                    total is known)
+        verbose: Print the adjustment
+
+    Returns:
+        The multiplier applied (1.0 when no-op)
+    """
+    if game_total is None:
+        return 1.0
+    multiplier = game_total_multiplier(game_total)
+    for entry in pool:
+        entry['projection'] = round(entry['projection'] * multiplier, 2)
+    if verbose:
+        print(f"Game-total discount: total {game_total:.1f} -> "
+              f"projections scaled x{multiplier:.2f} "
+              f"(fitted r = {GAME_TOTAL_INTERCEPT} + "
+              f"{GAME_TOTAL_SLOPE} * total, r=1 at ~51)")
+    return multiplier

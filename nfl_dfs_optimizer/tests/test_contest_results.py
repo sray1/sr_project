@@ -46,6 +46,25 @@ class TestSaveContestResult:
             temp_db.save_contest_result(1, None)
 
 
+class TestGameTotals:
+    def test_roundtrip_and_upsert(self, temp_db):
+        temp_db.save_game_total(1, 43.5, 'implied')
+        temp_db.save_game_total(1, 51.0, 'actual')
+        assert temp_db.get_game_total(1, 'implied') == 43.5
+        assert temp_db.get_game_total(1, 'actual') == 51.0
+        # upsert overwrites the same kind, leaves the other alone
+        temp_db.save_game_total(1, 48.0, 'actual')
+        assert temp_db.get_game_total(1, 'actual') == 48.0
+        assert temp_db.get_game_total(1, 'implied') == 43.5
+
+    def test_none_total_is_noop(self, temp_db):
+        temp_db.save_game_total(1, None, 'actual')
+        assert temp_db.get_game_total(1, 'actual') is None
+
+    def test_missing_is_none(self, temp_db):
+        assert temp_db.get_game_total(999, 'implied') is None
+
+
 class TestRecordWinnerCli:
     def args(self, **kw):
         defaults = {'contest_id': 1, 'winning_score': 120.0,

@@ -107,6 +107,16 @@ def init_db():
     """)
 
     cursor.execute("""
+        CREATE TABLE IF NOT EXISTS game_totals (
+            contest_id INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            total REAL NOT NULL,
+            recorded_at TEXT NOT NULL,
+            PRIMARY KEY (contest_id, kind)
+        )
+    """)
+
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS hindsight_optimals (
             contest_id INTEGER PRIMARY KEY,
             mode TEXT NOT NULL,
@@ -290,6 +300,39 @@ def get_contest_result(contest_id):
         (contest_id,)).fetchone()
     conn.close()
     return dict(row) if row else None
+
+
+def save_game_total(contest_id, total, kind):
+    """Record a contest's game total (upsert per (contest_id, kind)).
+
+    kind: 'implied' — the pre-game over/under the discount ran with
+          (--game-total on --save), or
+          'actual' — the final combined score (backfilled from ESPN's
+          scoreboard; the calibration-fit data for future refits).
+    """
+    if total is None:
+        return
+    conn = get_connection()
+    conn.execute("""
+        INSERT INTO game_totals (contest_id, kind, total, recorded_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(contest_id, kind) DO UPDATE SET
+            total = excluded.total,
+            recorded_at = excluded.recorded_at
+    """, (contest_id, kind, total,
+          datetime.now(timezone.utc).isoformat()))
+    conn.commit()
+    conn.close()
+
+
+def get_game_total(contest_id, kind):
+    """A recorded game total for a contest, or None."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT total FROM game_totals WHERE contest_id = ? AND kind = ?",
+        (contest_id, kind)).fetchone()
+    conn.close()
+    return row['total'] if row else None
 
 
 def save_hindsight_lineup(contest_id, mode, lineup, total_actual):

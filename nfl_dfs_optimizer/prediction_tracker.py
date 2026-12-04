@@ -109,8 +109,15 @@ def save_snapshot(args):
         drop_min_salary_punts=drop_min_salary_punts,
         drop_backup_rbs=drop_backup_rbs,
         thin_board_discount=not getattr(args, 'no_thin_board', False),
+        game_total=getattr(args, 'game_total', None),
         showdown_banned_captains=banned_captains,
         shrink_corrections=shrink_corrections)
+
+    # Record the implied game total the discount ran with (kind=
+    # 'implied'; the 'actual' kind is backfilled from ESPN after the
+    # game — together they are the calibration-fit data)
+    if mode == 'showdown' and getattr(args, 'game_total', None):
+        db.save_game_total(contest.contest_id, args.game_total, 'implied')
 
     if not lineups_by_source:
         print("No source produced a feasible lineup — nothing to save")
@@ -402,6 +409,11 @@ def parse_args():
                         help="Opt out of the thin-board discount when "
                              "building showdown lineups (mirrors "
                              "analyzer.py)")
+    parser.add_argument('--game-total', type=float, default=None,
+                        help="The slate game's over/under (showdown): "
+                             "scales projections like analyzer.py "
+                             "--game-total and records the total in the "
+                             "DB for future calibration refits")
     parser.add_argument('--no-captain-guard', action='store_true',
                         help="Opt out of the Q/D captain guard when "
                              "building showdown lineups (mirrors "

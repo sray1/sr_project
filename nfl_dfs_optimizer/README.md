@@ -79,6 +79,7 @@ Output is printed and saved to `nfl_dfs_optimizer/output/` (gitignored). The acc
 | `--no-shrinkage` | flag | off | Opt OUT of the classic winner's-curse shrinkage (see Projection refinement below). Showdown is never shrunk — its slots show no selection tilt |
 | `--no-flagship` | flag | off | Opt OUT of the ★ FLAGSHIP single-entry marker on `--unique-captains` showdown builds (see Projection refinement below) |
 | `--no-thin-board` | flag | off | Opt OUT of the thin-board discount. When the projection board matches < 55% of the showdown pool, salary-curve projections are halved — fitted on the season's 8 thin boards, where curve rows delivered ~50% of their projected value and the optimal lineups over-projected by +34 avg (the four worst showdown misses: +43, +55, +60, +45, all thin boards) |
+| `--game-total` | number | off (showdown) | The slate game's over/under: scales projections by the fitted scoring-environment multiplier (r = 0.370 + 0.0124 × total, clamped [0.60, 1.15], r=1 at total ~51 — fitted on the 26 real-board graded showdowns vs actual game totals). No public odds API exists (ESPN's free endpoints carry none), so take the number from the week's expert articles. `--save` records it in the DB; actual totals are backfilled post-game — together they refit the constant |
 | `--no-captain-guard` | flag | off | Opt OUT of the Q/D captain guard. Questionable/Doubtful players stay in the pool but are barred from the captain slot — a scratched Q captain multiplies to a literal zero (GB@LAR week 12 captained a Q-tagged Josh Jacobs who never dressed) |
 
 ## Projection sources (priority order)
@@ -141,6 +142,8 @@ The original model tilted kickers by their team's projected offensive environmen
 
 **Thin-board discount (`calibration.py`, default ON for showdown, `--no-thin-board` to opt out)** — the salary-curve fallback prices every unlisted player like a league-average starter, which is only honest when the board is thin *temporarily*. Season history: at ≥ 55% board-match rate, showdown lineups are unbiased (+6 avg over 27 graded contests); below 55% — the season's 8 thin boards (2/58, 0/58, 12/57 weeks...) — the optimal lineups over-projected by **+34 on average**, including the four worst misses of the season (+43, +55, +60, +45). Least-squares on those 8 contests says the curve rows deliver **k = 0.50** of their projected value on thin boards, so the discount halves them — which changes the argmax exactly where it must: replaying the GB@LAR week-12 slate through the guard pivots the chalk off the curve-ghosted run game (Jacobs 18.8 → 9.4) and drops the optimal totals from ~106 to ~74, right where the slate actually landed. The fallback 'source' in `--compare` is exempt (it IS the curve — it stays the raw yardstick), and the classic slates are exempt (noisy both ways there, and the shrinkage already runs).
 
+**Game-total discount (`calibration.py`, `--game-total`, showdown)** — fantasy scoring scales with the game's scoring environment, and the raw projections implicitly assume a high one: fitting actual/projected (raw DFF chalk rebuilds) on the 26 real-board graded showdowns against each game's final combined score gives **r = 0.370 + 0.0124 × total** (r = 1 at total ~51) — so a 42-total slate over-projects ~11% and a 29-total grinder ~27%. Individually noisy (r spans 0.5–1.5 at any total), but the slope is strong, and the recent low-total grinders (KC@LAR 27, +50 over-projection) are exactly the tail it corrects. Applied uniformly to the single-game pool: a calibration-honesty feature (honest totals, better MAE), not an argmax-changer; compounds with the thin-board discount, which targets a distinct bias. The over/under comes from `--game-total` (expert articles — ESPN's free endpoints carry no odds); `--save` stores it as the contest's 'implied' total, and post-game backfills store the 'actual' total, so the fit refits itself as history grows. Replay: DEN@PIT's miss shrank −22 → −5; CAR@TB (beat its 43.5 total by 14.5) paid the expected price — the discount corrects the *expected* environment, not total-busters.
+
 **Flagship single-entry pick (`flagship.py`, default ON with `--unique-captains`, `--no-flagship` to opt out)** — the retro-grade of 27 scored showdown snapshots shows the captain-build ranks systematically miss their projections: rank 1 (chalk) −5.84, rank 2 −3.19, rank 3 −1.26 (best), rank 5 −1.65. The projection order has inverted ~4 of the last 6 showdowns (BUF@MIN: chalk Allen build scored 43.73, the rank-3 Jefferson build 60.66). After the unique-captain builds print, the analyzer marks the build whose corrected expectation — `total_projection + (mean_actual − mean_proj)` at that rank, refit from the DB each run (gated: ≥10 snapshots, ≥10 scored players each) — is highest, with the gain over the chalk build. Falls back silently to no marker early in a season when the gates don't pass.
 
 **Captain diversity (`--unique-captains`, showdown)** — generates the optimal lineup *per captain candidate* (each lineup's captain differs, descending by projection) instead of near-duplicate lineups; returns fewer when captain candidates run out.
@@ -173,7 +176,7 @@ nfl_dfs_optimizer/
 ├── nfl_scoring.py           # DK NFL scoring rules (offense + DST)
 ├── projections.py           # Fetcher registry: CSV → DailyFantasyFuel → BlueCollarDFS → numberFire → FantasyPros → salary fallback
 ├── kicker_model.py          # Game-environment kicker projections (default on)
-├── calibration.py           # DB-driven corrections (--calibrate), classic shrinkage fits, thin-board discount
+├── calibration.py           # DB-driven corrections (--calibrate), shrinkage fits, thin-board + game-total discounts
 ├── injury_guard.py          # ESPN injury-report guard: exclude announced-OUT/IR players, note Q/D
 ├── rb_depth.py             # ESPN depth-chart guard: drop 3rd-string/practice-squad RBs
 ├── flagship.py              # Retro-graded captain-rank stats -> ★ flagship single-entry pick
@@ -190,7 +193,7 @@ nfl_dfs_optimizer/
 ├── hindsight_showdown.py    # Hindsight-optimal showdown benchmark (recorded actuals → exact MILP)
 ├── hindsight_classic.py     # Hindsight-optimal classic benchmark (recorded actuals → exact optimizer)
 ├── sample_projections.csv  # Example manual projection CSV
-└── tests/                   # 393 tests incl. MILP-vs-brute-force cross-check
+└── tests/                   # 400 tests incl. MILP-vs-brute-force cross-check
 ```
 
 ## Notes

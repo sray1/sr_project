@@ -4,8 +4,9 @@ import pytest
 
 import accuracy_db as db
 import calibration
-from calibration import (apply_corrections, apply_pool_shrinkage,
-                         apply_thin_board_discount, load_corrections,
+from calibration import (apply_corrections, apply_game_total_discount,
+                         apply_pool_shrinkage, apply_thin_board_discount,
+                         game_total_multiplier, load_corrections,
                          load_slope_corrections, position_biases,
                          position_slopes)
 
@@ -291,3 +292,32 @@ class TestThinBoardDiscount:
         rate, n = apply_thin_board_discount(pool, discount=0.75)
         assert n == 6
         assert pool[0]['projection'] == 7.5  # 10.0 * 0.75
+
+
+class TestGameTotalDiscount:
+    """Scale projections by the slate's scoring environment."""
+
+    def test_multiplier_fit(self):
+        # r = 0.370 + 0.0124 * total, r = 1 at ~51
+        assert game_total_multiplier(51) == pytest.approx(
+            0.370 + 0.0124 * 51)
+        assert game_total_multiplier(35) == pytest.approx(0.804, abs=0.01)
+        assert game_total_multiplier(72) > 1.0
+
+    def test_multiplier_clamped(self):
+        assert game_total_multiplier(0) == 0.60
+        assert game_total_multiplier(100) == 1.15
+
+    def test_scales_pool(self, capsys):
+        pool = [{'name': 'A', 'projection': 20.0},
+                {'name': 'B', 'projection': 10.0}]
+        m = apply_game_total_discount(pool, 42.0)  # ~0.89x
+        assert m == pytest.approx(0.370 + 0.0124 * 42)
+        assert pool[0]['projection'] == pytest.approx(20.0 * m, abs=0.02)
+        assert pool[1]['projection'] == pytest.approx(10.0 * m, abs=0.02)
+        assert 'Game-total discount' in capsys.readouterr().out
+
+    def test_no_total_noop(self):
+        pool = [{'name': 'A', 'projection': 20.0}]
+        assert apply_game_total_discount(pool, None) == 1.0
+        assert pool[0]['projection'] == 20.0
