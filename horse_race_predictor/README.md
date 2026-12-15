@@ -158,6 +158,10 @@ The DB file is gitignored; `reports/sample_output.html` is the checked-in sample
   Used by default for `predict` when `--field`/`--input` are not supplied.
 - `equibase` (entries) and `equibase_results` (results) — best-effort fallbacks;
   Equibase is bot-walled, so these usually return `[]`.
+- *Removed:* the `bloodhorse` + `equibase_parse` parse.bot fallback results
+  sources (Dec 2026) — parse.bot shuts down 2027-01-15 and its migration
+  partners offer no equivalent BloodHorse/Equibase scrapers. HRN direct is now
+  the sole live results source.
 - `drf_free` / `brisnet_free` / `abr` (picks) — best-effort stubs; free pick
   pages are JS-rendered/bot-walled, so live pick fetch usually returns nothing.
   Supply picks manually via `--picks` instead.
@@ -198,9 +202,6 @@ python horse_race_predictor/weekly_runner.py `
 # Or name tracks explicitly
 python horse_race_predictor/weekly_runner.py `
   --start 2026-06-27 --end 2026-07-03 --tracks CD,SAR,GP
-
-# Skip the slow per-race parse.bot fallback (BloodHorse/Equibase) for gaps HRN missed
-python horse_race_predictor/weekly_runner.py --start ... --end ... --auto-tracks --skip-equibase-fill
 ```
 
 Phases:
@@ -209,7 +210,9 @@ Phases:
    same page's payouts tables are cached for Phase 2.
 2. **Results** — HRN's payouts tables give full top-4 finish order + $2 WPS payoffs
    for every run race (free, unlimited, no API budget). Scored immediately.
-3. **2b** *(optional)* — parse.bot fallback for any race HRN didn't populate.
+3. **2b** — one second-chance HRN refetch per track/date for any predicted race
+   whose payouts weren't published at Phase-1 fetch time (the former parse.bot
+   fallback was removed — parse.bot shuts down 2027-01-15).
 4. **2c** — leading-jockey/trainer picks from meet standings-as-of (running tally,
    same-date races mutually excluded so no look-ahead), then re-score.
 5. **Report** — HTML accuracy report saved to `reports/backtest_<start>_<end>.html`

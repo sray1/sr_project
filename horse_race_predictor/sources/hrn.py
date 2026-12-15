@@ -205,8 +205,8 @@ def _parse_entries_html(html, race_number):
 # Place, Show. The top-3 cells carry $2 WPS payoffs; 4th (the last superfecta
 # leg) shows "-". This gives full top-4 finish order + mutuel payoffs in one
 # page per track/date - free and unlimited, with no API budget - so it is the
-# primary results source, parse.bot being the fallback for races HRN hasn't
-# populated yet.
+# primary (and, since parse.bot shut down, only live) results source. Races
+# whose payouts aren't published yet stay unscored until a later run refetches.
 
 def fetch_results(race):
     """Fetch finish order + WPS payoffs for one race from HRN (per-card fetch).

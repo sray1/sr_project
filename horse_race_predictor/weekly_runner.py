@@ -9,9 +9,10 @@ of tracks, using:
     automated, no manual picks needed.
   - HRN again for results: the same entries-results page renders per-race
     payouts tables with full top-4 finish order + $2 WPS payoffs (one page per
-    track/date via hrn.fetch_results_card) - free and unlimited.
-  - parse.bot (bloodhorse + equibase_parse) as a per-race fallback for any race
-    HRN hasn't populated.
+    track/date via hrn.fetch_results_card) - free and unlimited. Races whose
+    payouts weren't published yet get one second-chance HRN refetch (Phase 2b).
+    (The former parse.bot fallback was removed - parse.bot shuts down
+    2027-01-15 with no drop-in replacement.)
 
 After scoring, it hands off to report.py to generate the final HTML accuracy
 report and persist it to the DB (reports table).
@@ -41,7 +42,6 @@ import schedule as schedule_mod
 import report as report_mod
 from race import Race, filter_active, normalize_horse_name
 from sources import hrn
-import sources as sources_mod
 
 # Pure baselines: computed from the entry sheet alone, so they're saved in
 # Phase 1 (predict) before results exist. Each is a (source_name, predict_fn)
@@ -59,8 +59,7 @@ PURE_BASELINES = [
 # via connections_baseline.save_picks_for_races (running tally per track).
 
 
-def run_backtest(start_date, end_date, tracks, do_report=True, html_path=None,
-                 skip_equibase_fill=False):
+def run_backtest(start_date, end_date, tracks, do_report=True, html_path=None):
     """Run the backtest for [start_date, end_date] across `tracks`.
 
     Phases:
@@ -68,7 +67,8 @@ def run_backtest(start_date, end_date, tracks, do_report=True, html_path=None,
          pure-baseline picks for every race. The HRN page is fetched once and
          its results tables are cached for Phase 2.
       2. Results: save HRN finish order + payoffs for each predicted race, score.
-      2b. parse.bot fallback for any predicted race HRN didn't populate.
+      2b. Second-chance HRN refetch (one page load per track/date) for any
+          predicted race whose payouts weren't published at Phase-1 fetch time.
       2c. Connection baselines (leading jockey / trainer): compute picks from
           meet standings-as-of (prior results only), save, re-score.
       3. Report: generate the HTML accuracy report, save to DB + file.
@@ -145,36 +145,32 @@ def run_backtest(start_date, end_date, tracks, do_report=True, html_path=None,
     phase2_dt = time.time() - t_phase2
     print(f"Phase 2 done: {scored} races scored via HRN ({phase2_dt:.1f}s).\n")
 
-    # ── Phase 2b: parse.bot fallback for races HRN didn't populate ─────────
+    # ── Phase 2b: HRN second-chance refetch for races Phase 2 didn't score ──
+    # (The parse.bot fallback sources were removed - parse.bot shuts down
+    # 2027-01-15 with no drop-in replacement.)
     t_phase2b = time.time()
     filled = 0
-    if not skip_equibase_fill:
-        refetched = {}  # (track, date) -> results card from ONE fresh HRN page load
-        for p in predicted:
-            race_id = p["race_id"]
-            if db.get_results(race_id):
-                continue  # already scored via HRN
-            key = (p["track"], p["date"])
-            if key not in refetched:
-                # One second-chance fetch per (track, date): HRN may have
-                # populated payouts since Phase 1. Per-race refetches of the
-                # same page cost ~1s each (rate limit) for identical content.
-                refetched[key] = hrn.fetch_results_card(p["track"], p["date"])
-            results = refetched[key].get(p["race_number"])
-            if not results:
-                # parse.bot fallback only (HRN page was just re-fetched above).
-                race = Race.from_inputs(p["track"], p["race_number"], p["date"])
-                results = sources_mod.fetch_results(
-                    race, sources=["bloodhorse", "equibase_parse", "equibase_results"])
-            if not results:
-                continue
-            results = _attach_prog_from_entries(results, db.get_entries(race_id))
-            db.save_results(race_id, results)
-            snaps = accuracy_mod.run_accuracy_checks(race_id)
-            if snaps:
-                filled += 1
-        if filled:
-            print(f"Phase 2b done: parse.bot fallback scored {filled} more races.\n")
+    refetched = {}  # (track, date) -> results card from ONE fresh HRN page load
+    for p in predicted:
+        race_id = p["race_id"]
+        if db.get_results(race_id):
+            continue  # already scored via HRN
+        key = (p["track"], p["date"])
+        if key not in refetched:
+            # One second-chance fetch per (track, date): HRN may have
+            # populated payouts since Phase 1. Per-race refetches of the
+            # same page cost ~1s each (rate limit) for identical content.
+            refetched[key] = hrn.fetch_results_card(p["track"], p["date"])
+        results = refetched[key].get(p["race_number"])
+        if not results:
+            continue
+        results = _attach_prog_from_entries(results, db.get_entries(race_id))
+        db.save_results(race_id, results)
+        snaps = accuracy_mod.run_accuracy_checks(race_id)
+        if snaps:
+            filled += 1
+    if filled:
+        print(f"Phase 2b done: HRN second-chance refetch scored {filled} more races.\n")
     phase2b_dt = time.time() - t_phase2b
 
     # ── Phase 2c: connection baselines (leading jockey / trainer) ──────────
@@ -251,7 +247,7 @@ def _attach_prog_from_entries(results, entries):
     missing program number (coupled-entry letter, name-only finishers); a name
     match to the stored HRN entries gives the canonical program number for
     scoring. HRN-direct results already carry program numbers, so this is a
-    no-op for them and mainly helps the parse.bot fallback sources.
+    no-op for them (it mattered for the removed parse.bot fallback sources).
     """
     name_to_prog = {}
     for e in entries:
@@ -290,8 +286,6 @@ def main():
     ap.add_argument("--html", default=None,
                     help="Path to write the HTML report (default: reports/backtest_<start>_<end>.html).")
     ap.add_argument("--no-report", action="store_true", help="Skip HTML report generation.")
-    ap.add_argument("--skip-equibase-fill", action="store_true",
-                    help="Skip the Equibase Parse gap-fill (BloodHorse-only results).")
     args = ap.parse_args()
 
     if args.auto_tracks:
@@ -306,8 +300,7 @@ def main():
 
     summary = run_backtest(
         args.start, args.end, tracks,
-        do_report=not args.no_report, html_path=args.html,
-        skip_equibase_fill=args.skip_equibase_fill)
+        do_report=not args.no_report, html_path=args.html)
 
     print("\n=== Backtest summary ===")
     print(f"  Predicted races : {summary['predicted_races']}")

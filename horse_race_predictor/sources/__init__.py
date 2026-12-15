@@ -10,7 +10,7 @@ Three source categories, each a registry of modules:
 Mirrors the multi-source pattern in stock_target_tracker/sources/__init__.py.
 """
 
-from sources import equibase, equibase_results, drf_free, brisnet_free, abr, hrn, bloodhorse, equibase_parse
+from sources import equibase, equibase_results, drf_free, brisnet_free, abr, hrn
 
 # Entry sources keyed by name (most reliable first). HRN is server-rendered and
 # not bot-walled, so it's the primary entries source; Equibase is a fallback.
@@ -32,16 +32,15 @@ PICK_PRIORITY = ["drf_free", "brisnet_free", "abr"]
 # hrn (Horse Racing Nation direct scrape) is the primary results source: the
 # same server-rendered entries-results page also carries per-race payouts tables
 # with full top-4 finish order + $2 win/place/show payoffs, free and unlimited
-# (no API budget). The parse.bot sources (bloodhorse bulk top-3, equibase_parse
-# per-race + payoffs) are FALLBACKS for races HRN hasn't populated. equibase_results
-# is a bot-walled stub kept last for completeness.
+# (no API budget). It is the only live results source: the former parse.bot
+# fallbacks (bloodhorse bulk top-3, equibase_parse per-race + payoffs) were
+# removed when parse.bot announced its shutdown (service ends 2027-01-15).
+# equibase_results is a bot-walled stub kept last for completeness.
 RESULT_SOURCES = {
     "hrn": hrn,
-    "bloodhorse": bloodhorse,
-    "equibase_parse": equibase_parse,
     "equibase_results": equibase_results,
 }
-RESULT_PRIORITY = ["hrn", "bloodhorse", "equibase_parse", "equibase_results"]
+RESULT_PRIORITY = ["hrn", "equibase_results"]
 
 
 def fetch_entries(race, sources=None):

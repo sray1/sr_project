@@ -272,7 +272,7 @@ def _timings_block(timings):
     phases = [
         ("Phase 1 - predict (entries + pure baselines)", "phase1_predict"),
         ("Phase 2 - results (HRN direct)", "phase2_results"),
-        ("Phase 2b - parse.bot fallback", "phase2b_fallback"),
+        ("Phase 2b - HRN second-chance refetch", "phase2b_fallback"),
         ("Phase 2c - connection baselines (standings)", "phase2c_connections"),
         ("Phase 3 - report", "phase3_report"),
     ]
@@ -285,7 +285,7 @@ def _timings_block(timings):
 {rows}
   <tr><td><strong>End-to-end total</strong></td><td class='num'><strong>{e2e:.1f}s</strong></td></tr>
 </table>
-<p class="meta">Races predicted: {timings.get('predicted', 0)} &middot; scored: {timings.get('scored', 0)} &middot; parse.bot fallback fills: {timings.get('fallback_filled', 0)}. Cumulative timings also appended to <code>reports/timings.log</code>.</p>"""
+<p class="meta">Races predicted: {timings.get('predicted', 0)} &middot; scored: {timings.get('scored', 0)} &middot; HRN refetch fills: {timings.get('fallback_filled', 0)}. Cumulative timings also appended to <code>reports/timings.log</code>.</p>"""
 
 
 def _render(start, end, tracks, overall, by_track, per_race, source_rows, roi_race_count, timings=None):
@@ -347,7 +347,7 @@ def _render(start, end, tracks, overall, by_track, per_race, source_rows, roi_ra
     else:
         roi_note = (f"ROI is computed on a $2 win bet per race, over the {roi_race_count} of "
                     f"{len(per_race)} races with mutuel payoff data (HRN payouts tables; "
-                    f"parse.bot fallback races may lack payoffs). "
+                    f"HRN had not published payoffs for the rest at fetch time). "
                     f"{len(per_race) - roi_race_count} races have no payoff data and are excluded from ROI.")
 
     return f"""<!DOCTYPE html>
@@ -384,7 +384,7 @@ def _render(start, end, tracks, overall, by_track, per_race, source_rows, roi_ra
   <strong>Window:</strong> {start} to {end} (inclusive)<br>
   <strong>Tracks:</strong> {track_label}<br>
   <strong>Predictors compared:</strong> MLO favorite / 2nd / 3rd / longshot, Post position (in/out), Leading jockey / trainer, Random, Consensus blend<br>
-  <strong>Results source:</strong> HRN direct (full finish order + $2 WPS payoffs) + parse.bot fallback<br>
+  <strong>Results source:</strong> HRN direct (full finish order + $2 WPS payoffs)<br>
   <strong>Generated:</strong> {os.environ.get('HRP_REPORT_GENERATED_AT', 'see DB reports.generated_at')}
 </div>
 
@@ -451,8 +451,9 @@ def _render(start, end, tracks, overall, by_track, per_race, source_rows, roi_ra
   Racing Nation's entries-results page (<code>entries.horseracingnation.com</code>), the same
   server-rendered source used for entries. Each race's <code>table-payouts</code> block lists the
   top-4 finishers in order with WPS mutuel payoffs - free, unlimited, one page per track/date.
-  The parse.bot APIs (BloodHorse bulk top-3, Equibase per-race + payoffs) remain registered as a
-  fallback for any race HRN hasn't populated.</p>
+  The former parse.bot fallbacks (BloodHorse bulk top-3, Equibase per-race + payoffs)
+  were removed after parse.bot announced its shutdown (service ends 2027-01-15);
+  equibase_results remains registered as a bot-walled stub.</p>
   <p><strong>Scoring.</strong> <em>Win</em> = predicted horse finished 1st. <em>Place</em> =
   finished 1st or 2nd. <em>Show</em> = finished 1st, 2nd, or 3rd. Rates are hits / races scored.
   Finish positions 1-4 are resolved from the payouts table; horses finishing &gt; 4 (also-rans)

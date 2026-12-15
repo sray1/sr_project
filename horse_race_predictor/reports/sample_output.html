@@ -32,7 +32,7 @@
   <strong>Window:</strong> 2026-07-03 to 2026-07-03 (inclusive)<br>
   <strong>Tracks:</strong> Gulfstream Park, Saratoga<br>
   <strong>Predictors compared:</strong> MLO favorite / 2nd / 3rd / longshot, Post position (in/out), Leading jockey / trainer, Random, Consensus blend<br>
-  <strong>Results source:</strong> HRN direct (full finish order + $2 WPS payoffs) + parse.bot fallback<br>
+  <strong>Results source:</strong> HRN direct (full finish order + $2 WPS payoffs)<br>
   <strong>Generated:</strong> see DB reports.generated_at
 </div>
 
@@ -97,12 +97,12 @@
   <tr><th>Step</th><th class='num'>Duration</th></tr>
       <tr><td>Phase 1 - predict (entries + pure baselines)</td><td class='num'>0.0s</td></tr>
       <tr><td>Phase 2 - results (HRN direct)</td><td class='num'>0.0s</td></tr>
-      <tr><td>Phase 2b - parse.bot fallback</td><td class='num'>0.0s</td></tr>
+      <tr><td>Phase 2b - HRN second-chance refetch</td><td class='num'>0.0s</td></tr>
       <tr><td>Phase 2c - connection baselines (standings)</td><td class='num'>0.0s</td></tr>
       <tr><td>Phase 3 - report</td><td class='num'>0.0s</td></tr>
   <tr><td><strong>End-to-end total</strong></td><td class='num'><strong>0.0s</strong></td></tr>
 </table>
-<p class="meta">Races predicted: 20 &middot; scored: 18 &middot; parse.bot fallback fills: 0. Cumulative timings also appended to <code>reports/timings.log</code>.</p>
+<p class="meta">Races predicted: 20 &middot; scored: 18 &middot; HRN refetch fills: 0. Cumulative timings also appended to <code>reports/timings.log</code>.</p>
 <h2>Methodology</h2>
 <div class="methodology">
   <p><strong>Predictors compared.</strong> Ten predictors are scored side by side:
@@ -137,8 +137,9 @@
   Racing Nation's entries-results page (<code>entries.horseracingnation.com</code>), the same
   server-rendered source used for entries. Each race's <code>table-payouts</code> block lists the
   top-4 finishers in order with WPS mutuel payoffs - free, unlimited, one page per track/date.
-  The parse.bot APIs (BloodHorse bulk top-3, Equibase per-race + payoffs) remain registered as a
-  fallback for any race HRN hasn't populated.</p>
+  The former parse.bot fallbacks (BloodHorse bulk top-3, Equibase per-race + payoffs)
+  were removed after parse.bot announced its shutdown (service ends 2027-01-15);
+  equibase_results remains registered as a bot-walled stub.</p>
   <p><strong>Scoring.</strong> <em>Win</em> = predicted horse finished 1st. <em>Place</em> =
   finished 1st or 2nd. <em>Show</em> = finished 1st, 2nd, or 3rd. Rates are hits / races scored.
   Finish positions 1-4 are resolved from the payouts table; horses finishing &gt; 4 (also-rans)
