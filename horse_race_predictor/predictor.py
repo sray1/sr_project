@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import db
 import consensus as consensus_mod
 import common_underneath as cu
+import underneath_aggregate as ua
 import derived
 import manual_input
 import accuracy as accuracy_mod
@@ -199,7 +200,7 @@ def cmd_sources(args):
 # ── reconcile subcommands (Task #6) ──────────────────────────────────────
 
 def cmd_derive(args):
-    """Recompute derived picks (consensus + common-underneath) for a stored race."""
+    """Recompute derived picks (consensus + underneath references) for a stored race."""
     if args.race_id:
         race_id = args.race_id
     else:
@@ -226,6 +227,11 @@ def cmd_derive(args):
         print(f"  {cu.SOURCE_NAME}: #{u['program_number']} {u['horse_name']}")
     else:
         print(f"  {cu.SOURCE_NAME}: abstains (no ballot overlap or <{cu.MIN_SOURCES} sources)")
+    if res["underneath_aggregate"]:
+        u = res["underneath_aggregate"][0]
+        print(f"  {ua.SOURCE_NAME}: #{u['program_number']} {u['horse_name']}")
+    else:
+        print(f"  {ua.SOURCE_NAME}: abstains (<{ua.MIN_SOURCES} underneath ballots)")
 
 
 def cmd_results(args):
@@ -367,7 +373,7 @@ def build_parser():
                         help="Include Also-Eligible horses (they draw in only on a scratch).")
     p_pred.set_defaults(func=cmd_predict)
 
-    p_der = sub.add_parser("derive", help="Recompute derived picks (consensus + common-underneath) for a stored race.")
+    p_der = sub.add_parser("derive", help="Recompute derived picks (consensus + underneath references) for a stored race.")
     p_der.add_argument("--race-id", type=int, default=None, help="Stored race_id.")
     p_der.add_argument("--track", default=None, help="Track code (with --race).")
     p_der.add_argument("--race", type=int, default=None, help="Race number (with --track).")

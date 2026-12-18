@@ -35,13 +35,17 @@ from consensus import _to_entry, _entries_index, _resolve_pick
 SOURCE_NAME = "common_underneath"
 
 # Pick sources that are not expert ballots. Baselines are mechanical, and
-# consensus is derived from the same ballots this baseline reads, so it
-# must be excluded to avoid feeding the signal back into itself.
+# consensus and the two derived underneath references read the same ballots
+# this baseline reads, so they must be excluded to avoid feeding a signal
+# back into itself.
 NON_EXPERT_SOURCES = {
     "mlo_favorite", "mlo_baseline", "mlo_second", "mlo_third", "mlo_longshot",
     "post_position_baseline", "post_position_outside", "random_baseline",
     "leading_jockey", "leading_trainer",
     "consensus", SOURCE_NAME,
+    # underneath_aggregate is a derived reference (see underneath_aggregate.py);
+    # spelled as a literal to keep the import one-way.
+    "underneath_aggregate",
 }
 
 # Below this many ballots "common to all" degenerates (a single ballot's
